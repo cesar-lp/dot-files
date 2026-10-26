@@ -52,7 +52,19 @@ link_path() {
   echo "Linked $target -> $source"
 }
 
+# Put an on-disk Homebrew on this script's PATH (fresh installs aren't on it yet).
+load_brew_shellenv() {
+  local brew_bin
+  for brew_bin in /opt/homebrew/bin/brew /usr/local/bin/brew; do
+    if [ -x "$brew_bin" ]; then
+      eval "$("$brew_bin" shellenv)"
+      return
+    fi
+  done
+}
+
 ensure_homebrew() {
+  load_brew_shellenv
   if command -v brew >/dev/null 2>&1; then
     echo "Homebrew: already installed at $(command -v brew)"
     return
@@ -65,6 +77,7 @@ ensure_homebrew() {
 
   echo "Homebrew: installing..."
   if /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"; then
+    load_brew_shellenv
     echo "Homebrew: installed"
   else
     echo "Homebrew: install failed (continuing without it)"
@@ -401,16 +414,23 @@ install_mise() {
 }
 
 # Installs the global tools from ~/.config/mise/config.toml (Node + corepack).
+# Runs from $HOME so .tool-versions files above the caller's cwd can't leak in.
 install_mise_runtimes() {
   local mise
   mise="$(mise_bin)"
+
+  # A leftover asdf-era ~/.tool-versions would make mise manage rust/go/neovim too.
+  if [ -f "$HOME/.tool-versions" ]; then
+    echo "mise: runtimes skipped (~/.tool-versions exists; move it away and re-run)"
+    return
+  fi
 
   if [ ! -x "$mise" ]; then
     echo "mise: runtimes skipped (mise not installed)"
     return
   fi
 
-  if "$mise" install --yes >/dev/null 2>&1; then
+  if (cd "$HOME" && "$mise" install --yes) >/dev/null 2>&1; then
     echo "mise: runtimes installed"
   else
     echo "mise: runtime install failed (run 'mise install' to see why)"
