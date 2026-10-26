@@ -350,20 +350,38 @@ install_gopls() {
   fi
 }
 
-install_node() {
-  if command -v node >/dev/null 2>&1; then
-    echo "Node.js: already installed at $(command -v node)"
+# mise may be installed but not on this script's PATH yet (fresh Homebrew).
+mise_bin() {
+  command -v mise 2>/dev/null || echo "$(brew --prefix 2>/dev/null)/bin/mise"
+}
+
+install_mise() {
+  if command -v brew >/dev/null 2>&1; then
+    if ! brew list mise >/dev/null 2>&1; then
+      brew install -q mise >/dev/null 2>&1
+      echo "mise: installed"
+    else
+      echo "mise: already installed"
+    fi
+  else
+    echo "mise: skipped (Homebrew not installed)"
+  fi
+}
+
+# Installs the global tools from ~/.config/mise/config.toml (Node + corepack).
+install_mise_runtimes() {
+  local mise
+  mise="$(mise_bin)"
+
+  if [ ! -x "$mise" ]; then
+    echo "mise: runtimes skipped (mise not installed)"
     return
   fi
 
-  if command -v brew >/dev/null 2>&1; then
-    if brew install -q node >/dev/null 2>&1; then
-      echo "Node.js: installed at $(command -v node || echo 'PATH may need a new shell')"
-    else
-      echo "Node.js: install failed via Homebrew"
-    fi
+  if "$mise" install --yes >/dev/null 2>&1; then
+    echo "mise: runtimes installed"
   else
-    echo "Node.js: skipped (Homebrew not installed)"
+    echo "mise: runtime install failed (run 'mise install' to see why)"
   fi
 }
 
@@ -484,11 +502,12 @@ main() {
   install_ripgrep
   install_gitui
 
-  # --- language runtimes (baseline via Homebrew; you can still layer rustup/fnm/etc) ---
+  # --- language runtimes: mise (Node), rustup (Rust), Homebrew (Go, Java) ---
   install_java
   install_go
   install_gopls
-  install_node
+  install_mise
+  install_mise_runtimes
 
   # --- language/tooling verification (uses whatever is on PATH) ---
   verify_installations
