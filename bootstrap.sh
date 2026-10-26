@@ -4,16 +4,18 @@
 # Run from repo root: ./bootstrap.sh
 #
 # What gets installed:
-#   - Homebrew CLI: bat, zoxide, lsd, fzf, ripgrep, gitui, gnupg (for Node)
+#   - Homebrew CLI: bat, zoxide, lsd, fzf, ripgrep, gitui, tmux, neovim, mise
 #   - Font: JetBrains Mono Nerd Font (for Neovim/icons)
+#   - Runtimes: mise (Node, global version in mise/config.toml; pnpm via corepack),
+#     rustup (Rust; projects pin via rust-toolchain.toml), Homebrew (Go, Java/temurin)
 #   - Go tooling: gopls (go install; for Neovim LSP when Go is present)
-#   - Symlinks: Alacritty, Neovim config, tmux, gitui theme, zshrc
+#   - Symlinks: Alacritty, Neovim config, tmux, gitui theme, zshrc/zshenv/zprofile, mise config
 #   - Tmux: TPM + plugins (sensible, resurrect, continuum, vim-tmux-navigator, catppuccin, yank)
 #   - Zsh: zsh-autosuggestions, zsh-syntax-highlighting, fzf-tab; Ctrl+R fuzzy history (fzf)
 #   - Neovim: plugin build (Lazy)
 #
-# Prerequisites: Homebrew. Languages/runtimes (Node, Go, Rust, Java, Neovim)
-# should be installed and version-managed manually (e.g. rustup, system Go/Node).
+# Prerequisites: none beyond macOS + curl (Homebrew is installed if missing).
+# Projects pin their own Node/Go in .tool-versions; mise picks them up on cd.
 #
 set -euo pipefail
 
@@ -83,10 +85,24 @@ build_neovim_plugins() {
 verify_installations() {
   echo "==== Verification ===="
 
-  if command -v node >/dev/null 2>&1; then
-    echo "Node: $(node --version) (from $(command -v node))"
+  # mise isn't activated in this script, so ask it directly for its Node/pnpm.
+  local mise
+  mise="$(mise_bin)"
+  if [ -x "$mise" ]; then
+    echo "mise: $("$mise" --version) ($mise)"
+    if "$mise" which node >/dev/null 2>&1; then
+      echo "Node: $("$mise" exec -- node --version) (from $("$mise" which node))"
+    else
+      echo "Node: not available via mise"
+    fi
+    if "$mise" exec -- sh -c 'command -v pnpm' >/dev/null 2>&1; then
+      echo "pnpm: $("$mise" exec -- sh -c 'command -v pnpm') (corepack)"
+    else
+      echo "pnpm: not available"
+    fi
   else
-    echo "Node: not available"
+    echo "mise: not available"
+    echo "pnpm: not available"
   fi
 
   if /usr/libexec/java_home >/dev/null 2>&1; then
