@@ -35,6 +35,21 @@ backup_path() {
   echo "Backed up $target -> $backup"
 }
 
+# Symlink target -> source, backing up a plain file/dir already at target.
+link_path() {
+  local source="$1"
+  local target="$2"
+
+  mkdir -p "$(dirname "$target")"
+
+  if [ -e "$target" ] && [ ! -L "$target" ]; then
+    backup_path "$target"
+  fi
+
+  ln -sfn "$source" "$target"
+  echo "Linked $target -> $source"
+}
+
 ensure_homebrew() {
   if command -v brew >/dev/null 2>&1; then
     echo "Homebrew: already installed at $(command -v brew)"
@@ -158,17 +173,7 @@ symlink_alacritty_config() {
 }
 
 symlink_neovim_config() {
-  local source_nvim_config_dir="$HOME/dotfiles/nvim"
-  local target_nvim_config_dir="$HOME/.config/nvim"
-
-  mkdir -p "$HOME/.config"
-
-  if [ -e "$target_nvim_config_dir" ] && [ ! -L "$target_nvim_config_dir" ]; then
-    backup_path "$target_nvim_config_dir"
-  fi
-
-  ln -sfn "$source_nvim_config_dir" "$target_nvim_config_dir"
-  echo "Linked $target_nvim_config_dir -> $source_nvim_config_dir"
+  link_path "$HOME/dotfiles/nvim" "$HOME/.config/nvim"
 }
 
 install_jetbrains_mono_nerd_font() {
@@ -380,27 +385,23 @@ install_neovim() {
 }
 
 symlink_zshrc() {
-  local source_zshrc="$HOME/dotfiles/zsh/.zshrc"
-  local target_zshrc="$HOME/.zshrc"
+  link_path "$HOME/dotfiles/zsh/.zshrc" "$HOME/.zshrc"
+}
 
-  if [ -e "$target_zshrc" ] && [ ! -L "$target_zshrc" ]; then
-    backup_path "$target_zshrc"
-  fi
+symlink_zshenv() {
+  link_path "$HOME/dotfiles/zsh/.zshenv" "$HOME/.zshenv"
+}
 
-  ln -sfn "$source_zshrc" "$target_zshrc"
-  echo "Linked $target_zshrc -> $source_zshrc"
+symlink_zprofile() {
+  link_path "$HOME/dotfiles/zsh/.zprofile" "$HOME/.zprofile"
+}
+
+symlink_mise_config() {
+  link_path "$HOME/dotfiles/mise/config.toml" "$HOME/.config/mise/config.toml"
 }
 
 symlink_tmux_config() {
-  local source_tmux_conf="$HOME/dotfiles/tmux/.tmux.conf"
-  local target_tmux_conf="$HOME/.tmux.conf"
-
-  if [ -e "$target_tmux_conf" ] && [ ! -L "$target_tmux_conf" ]; then
-    backup_path "$target_tmux_conf"
-  fi
-
-  ln -sfn "$source_tmux_conf" "$target_tmux_conf"
-  echo "Linked $target_tmux_conf -> $source_tmux_conf"
+  link_path "$HOME/dotfiles/tmux/.tmux.conf" "$HOME/.tmux.conf"
 }
 
 install_tpm() {
@@ -448,15 +449,7 @@ install_fzf_tab() {
 }
 
 symlink_gitui_config() {
-  local source_gitui="$HOME/dotfiles/gitui"
-  local target_gitui="$HOME/.config/gitui"
-
-  mkdir -p "$HOME/.config"
-  if [ -e "$target_gitui" ] && [ ! -L "$target_gitui" ]; then
-    backup_path "$target_gitui"
-  fi
-  ln -sfn "$source_gitui" "$target_gitui"
-  echo "Linked $target_gitui -> $source_gitui"
+  link_path "$HOME/dotfiles/gitui" "$HOME/.config/gitui"
 }
 
 main() {
@@ -475,6 +468,9 @@ main() {
   install_tpm
   symlink_gitui_config
   symlink_zshrc
+  symlink_zshenv
+  symlink_zprofile
+  symlink_mise_config
   install_zsh_autosuggestions
   install_zsh_syntax_highlighting
   install_fzf_tab
@@ -500,4 +496,7 @@ main() {
   echo "==== Bootstrap Complete ===="
 }
 
-main "$@"
+# Run only when executed, so the functions can be sourced for testing.
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  main "$@"
+fi
