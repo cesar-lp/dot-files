@@ -350,6 +350,22 @@ install_gopls() {
   fi
 }
 
+# PATH is handled by zsh/.zshenv (sources ~/.cargo/env), hence --no-modify-path.
+install_rustup() {
+  if [ -x "$HOME/.cargo/bin/rustup" ]; then
+    echo "rustup: already installed"
+    return
+  fi
+
+  echo "rustup: installing..."
+  if curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs |
+    sh -s -- -y --no-modify-path --default-toolchain stable >/dev/null 2>&1; then
+    echo "rustup: installed"
+  else
+    echo "rustup: install failed (continuing without it)"
+  fi
+}
+
 # mise may be installed but not on this script's PATH yet (fresh Homebrew).
 mise_bin() {
   command -v mise 2>/dev/null || echo "$(brew --prefix 2>/dev/null)/bin/mise"
@@ -505,6 +521,7 @@ main() {
   # --- language runtimes: mise (Node), rustup (Rust), Homebrew (Go, Java) ---
   install_java
   install_go
+  install_rustup
   install_gopls
   install_mise
   install_mise_runtimes
