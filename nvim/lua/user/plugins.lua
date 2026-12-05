@@ -110,10 +110,11 @@ local plugins = {
   { "rafamadriz/friendly-snippets", lazy = true },
 
   -- LSP: Mason, the server configs and none-ls load with the first file (BufReadPre, before
-  -- its FileType, so its servers attach as before) or on a :Mason / :Lsp command.
+  -- its FileType, so its servers attach as before), a buffer that wasn't read from disk getting a
+  -- file type (User FileBuffer), or a :Mason / :Lsp command.
   {
     "neovim/nvim-lspconfig",
-    event = { "BufReadPre", "BufNewFile" },
+    event = { "BufReadPre", "BufNewFile", "User FileBuffer" },
     cmd = {
       "Mason", "MasonInstall", "MasonUninstall", "MasonUninstallAll", "MasonLog", "MasonUpdate",
       "LspInfo", "LspStart", "LspStop", "LspRestart", "LspLog", "LspInstall", "LspUninstall",
