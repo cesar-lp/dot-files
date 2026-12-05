@@ -109,12 +109,35 @@ local plugins = {
   { "L3MON4D3/LuaSnip", lazy = true, dependencies = { "rafamadriz/friendly-snippets" } },
   { "rafamadriz/friendly-snippets", lazy = true },
 
-  -- LSP: Mason, the server configs and none-ls load with the first file (BufReadPre, before
-  -- its FileType, so its servers attach as before), a buffer that wasn't read from disk getting a
-  -- file type (User FileBuffer), or a :Mason / :Lsp command.
+  -- LSP: Mason, the server configs and none-ls load with the first file, a buffer that wasn't
+  -- read from disk getting a file type (User FileBuffer), or a :Mason / :Lsp command. A file nvim
+  -- starts with doesn't wait for them: they load right after the first frame and attach to it
+  -- then (user.lsp).
   {
     "neovim/nvim-lspconfig",
-    event = { "BufReadPre", "BufNewFile", "User FileBuffer" },
+    init = function()
+      local function load()
+        require("lazy").load({ plugins = { "nvim-lspconfig" } })
+      end
+      local group = vim.api.nvim_create_augroup("UserLspLoad", { clear = true })
+      local done = false
+      local function on_first_file()
+        if done then
+          return
+        end
+        done = true
+        vim.api.nvim_del_augroup_by_id(group)
+        if vim.v.vim_did_enter == 1 then
+          load() -- a file opened later: before its FileType, as usual
+        elseif #vim.api.nvim_list_uis() == 0 then
+          vim.api.nvim_create_autocmd("VimEnter", { once = true, callback = load }) -- headless: no first frame
+        else
+          vim.api.nvim_create_autocmd("User", { pattern = "VeryLazy", once = true, callback = load })
+        end
+      end
+      vim.api.nvim_create_autocmd({ "BufReadPre", "BufNewFile" }, { group = group, callback = on_first_file })
+      vim.api.nvim_create_autocmd("User", { group = group, pattern = "FileBuffer", callback = on_first_file })
+    end,
     cmd = {
       "Mason", "MasonInstall", "MasonUninstall", "MasonUninstallAll", "MasonLog", "MasonUpdate",
       "LspInfo", "LspStart", "LspStop", "LspRestart", "LspLog", "LspInstall", "LspUninstall",
