@@ -4,16 +4,18 @@
 # Run from repo root: ./bootstrap.sh
 #
 # What gets installed:
-#   - Homebrew CLI: bat, zoxide, lsd, fzf, ripgrep, gitui, gnupg (for Node)
+#   - Homebrew CLI: bat, zoxide, lsd, fzf, ripgrep, gitui, tmux, neovim, mise
 #   - Font: JetBrains Mono Nerd Font (for Neovim/icons)
+#   - Runtimes: mise (Node, global version in mise/config.toml; pnpm via corepack),
+#     rustup (Rust; projects pin via rust-toolchain.toml), Homebrew (Go, Java/temurin)
 #   - Go tooling: gopls (go install; for Neovim LSP when Go is present)
-#   - Symlinks: Alacritty, Neovim config, tmux, gitui theme, zshrc
+#   - Symlinks: Alacritty, Neovim config, tmux, gitui theme, zshrc/zshenv/zprofile, mise config
 #   - Tmux: TPM + plugins (sensible, resurrect, continuum, vim-tmux-navigator, catppuccin, yank)
 #   - Zsh: zsh-autosuggestions, zsh-syntax-highlighting, fzf-tab; Ctrl+R fuzzy history (fzf)
 #   - Neovim: plugin build (Lazy)
 #
-# Prerequisites: Homebrew. Languages/runtimes (Node, Go, Rust, Java, Neovim)
-# should be installed and version-managed manually (e.g. rustup, system Go/Node).
+# Prerequisites: none beyond macOS + curl (Homebrew is installed if missing).
+# Projects pin their own Node/Go in .tool-versions; mise picks them up on cd.
 #
 set -euo pipefail
 
@@ -35,7 +37,34 @@ backup_path() {
   echo "Backed up $target -> $backup"
 }
 
+# Symlink target -> source, backing up a plain file/dir already at target.
+link_path() {
+  local source="$1"
+  local target="$2"
+
+  mkdir -p "$(dirname "$target")"
+
+  if [ -e "$target" ] && [ ! -L "$target" ]; then
+    backup_path "$target"
+  fi
+
+  ln -sfn "$source" "$target"
+  echo "Linked $target -> $source"
+}
+
+# Put an on-disk Homebrew on this script's PATH (fresh installs aren't on it yet).
+load_brew_shellenv() {
+  local brew_bin
+  for brew_bin in /opt/homebrew/bin/brew /usr/local/bin/brew; do
+    if [ -x "$brew_bin" ]; then
+      eval "$("$brew_bin" shellenv)"
+      return
+    fi
+  done
+}
+
 ensure_homebrew() {
+  load_brew_shellenv
   if command -v brew >/dev/null 2>&1; then
     echo "Homebrew: already installed at $(command -v brew)"
     return
@@ -48,6 +77,7 @@ ensure_homebrew() {
 
   echo "Homebrew: installing..."
   if /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"; then
+    load_brew_shellenv
     echo "Homebrew: installed"
   else
     echo "Homebrew: install failed (continuing without it)"
@@ -68,10 +98,24 @@ build_neovim_plugins() {
 verify_installations() {
   echo "==== Verification ===="
 
-  if command -v node >/dev/null 2>&1; then
-    echo "Node: $(node --version) (from $(command -v node))"
+  # mise isn't activated in this script, so ask it directly for its Node/pnpm.
+  local mise
+  mise="$(mise_bin)"
+  if [ -x "$mise" ]; then
+    echo "mise: $("$mise" --version) ($mise)"
+    if "$mise" which node >/dev/null 2>&1; then
+      echo "Node: $("$mise" exec -- node --version) (from $("$mise" which node))"
+    else
+      echo "Node: not available via mise"
+    fi
+    if "$mise" exec -- sh -c 'command -v pnpm' >/dev/null 2>&1; then
+      echo "pnpm: $("$mise" exec -- sh -c 'command -v pnpm') (corepack)"
+    else
+      echo "pnpm: not available"
+    fi
   else
-    echo "Node: not available"
+    echo "mise: not available"
+    echo "pnpm: not available"
   fi
 
   if /usr/libexec/java_home >/dev/null 2>&1; then
@@ -158,17 +202,7 @@ symlink_alacritty_config() {
 }
 
 symlink_neovim_config() {
-  local source_nvim_config_dir="$HOME/dotfiles/nvim"
-  local target_nvim_config_dir="$HOME/.config/nvim"
-
-  mkdir -p "$HOME/.config"
-
-  if [ -e "$target_nvim_config_dir" ] && [ ! -L "$target_nvim_config_dir" ]; then
-    backup_path "$target_nvim_config_dir"
-  fi
-
-  ln -sfn "$source_nvim_config_dir" "$target_nvim_config_dir"
-  echo "Linked $target_nvim_config_dir -> $source_nvim_config_dir"
+  link_path "$HOME/dotfiles/nvim" "$HOME/.config/nvim"
 }
 
 install_jetbrains_mono_nerd_font() {
@@ -345,20 +379,61 @@ install_gopls() {
   fi
 }
 
-install_node() {
-  if command -v node >/dev/null 2>&1; then
-    echo "Node.js: already installed at $(command -v node)"
+# PATH is handled by zsh/.zshenv (sources ~/.cargo/env), hence --no-modify-path.
+install_rustup() {
+  if [ -x "$HOME/.cargo/bin/rustup" ]; then
+    echo "rustup: already installed"
     return
   fi
 
+  echo "rustup: installing..."
+  if curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs |
+    sh -s -- -y --no-modify-path --default-toolchain stable >/dev/null 2>&1; then
+    echo "rustup: installed"
+  else
+    echo "rustup: install failed (continuing without it)"
+  fi
+}
+
+# mise may be installed but not on this script's PATH yet (fresh Homebrew).
+mise_bin() {
+  command -v mise 2>/dev/null || echo "$(brew --prefix 2>/dev/null)/bin/mise"
+}
+
+install_mise() {
   if command -v brew >/dev/null 2>&1; then
-    if brew install -q node >/dev/null 2>&1; then
-      echo "Node.js: installed at $(command -v node || echo 'PATH may need a new shell')"
+    if ! brew list mise >/dev/null 2>&1; then
+      brew install -q mise >/dev/null 2>&1
+      echo "mise: installed"
     else
-      echo "Node.js: install failed via Homebrew"
+      echo "mise: already installed"
     fi
   else
-    echo "Node.js: skipped (Homebrew not installed)"
+    echo "mise: skipped (Homebrew not installed)"
+  fi
+}
+
+# Installs the global tools from ~/.config/mise/config.toml (Node + corepack).
+# Runs from $HOME so .tool-versions files above the caller's cwd can't leak in.
+install_mise_runtimes() {
+  local mise
+  mise="$(mise_bin)"
+
+  # A leftover asdf-era ~/.tool-versions would make mise manage rust/go/neovim too.
+  if [ -f "$HOME/.tool-versions" ]; then
+    echo "mise: runtimes skipped (~/.tool-versions exists; move it away and re-run)"
+    return
+  fi
+
+  if [ ! -x "$mise" ]; then
+    echo "mise: runtimes skipped (mise not installed)"
+    return
+  fi
+
+  if (cd "$HOME" && "$mise" install --yes) >/dev/null 2>&1; then
+    echo "mise: runtimes installed"
+  else
+    echo "mise: runtime install failed (run 'mise install' to see why)"
   fi
 }
 
@@ -380,27 +455,23 @@ install_neovim() {
 }
 
 symlink_zshrc() {
-  local source_zshrc="$HOME/dotfiles/zsh/.zshrc"
-  local target_zshrc="$HOME/.zshrc"
+  link_path "$HOME/dotfiles/zsh/.zshrc" "$HOME/.zshrc"
+}
 
-  if [ -e "$target_zshrc" ] && [ ! -L "$target_zshrc" ]; then
-    backup_path "$target_zshrc"
-  fi
+symlink_zshenv() {
+  link_path "$HOME/dotfiles/zsh/.zshenv" "$HOME/.zshenv"
+}
 
-  ln -sfn "$source_zshrc" "$target_zshrc"
-  echo "Linked $target_zshrc -> $source_zshrc"
+symlink_zprofile() {
+  link_path "$HOME/dotfiles/zsh/.zprofile" "$HOME/.zprofile"
+}
+
+symlink_mise_config() {
+  link_path "$HOME/dotfiles/mise/config.toml" "$HOME/.config/mise/config.toml"
 }
 
 symlink_tmux_config() {
-  local source_tmux_conf="$HOME/dotfiles/tmux/.tmux.conf"
-  local target_tmux_conf="$HOME/.tmux.conf"
-
-  if [ -e "$target_tmux_conf" ] && [ ! -L "$target_tmux_conf" ]; then
-    backup_path "$target_tmux_conf"
-  fi
-
-  ln -sfn "$source_tmux_conf" "$target_tmux_conf"
-  echo "Linked $target_tmux_conf -> $source_tmux_conf"
+  link_path "$HOME/dotfiles/tmux/.tmux.conf" "$HOME/.tmux.conf"
 }
 
 install_tpm() {
@@ -448,15 +519,7 @@ install_fzf_tab() {
 }
 
 symlink_gitui_config() {
-  local source_gitui="$HOME/dotfiles/gitui"
-  local target_gitui="$HOME/.config/gitui"
-
-  mkdir -p "$HOME/.config"
-  if [ -e "$target_gitui" ] && [ ! -L "$target_gitui" ]; then
-    backup_path "$target_gitui"
-  fi
-  ln -sfn "$source_gitui" "$target_gitui"
-  echo "Linked $target_gitui -> $source_gitui"
+  link_path "$HOME/dotfiles/gitui" "$HOME/.config/gitui"
 }
 
 main() {
@@ -475,6 +538,9 @@ main() {
   install_tpm
   symlink_gitui_config
   symlink_zshrc
+  symlink_zshenv
+  symlink_zprofile
+  symlink_mise_config
   install_zsh_autosuggestions
   install_zsh_syntax_highlighting
   install_fzf_tab
@@ -488,11 +554,13 @@ main() {
   install_ripgrep
   install_gitui
 
-  # --- language runtimes (baseline via Homebrew; you can still layer rustup/fnm/etc) ---
+  # --- language runtimes: mise (Node), rustup (Rust), Homebrew (Go, Java) ---
   install_java
   install_go
+  install_rustup
   install_gopls
-  install_node
+  install_mise
+  install_mise_runtimes
 
   # --- language/tooling verification (uses whatever is on PATH) ---
   verify_installations
@@ -500,4 +568,7 @@ main() {
   echo "==== Bootstrap Complete ===="
 }
 
-main "$@"
+# Run only when executed, so the functions can be sourced for testing.
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  main "$@"
+fi

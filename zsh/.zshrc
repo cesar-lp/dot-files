@@ -16,6 +16,12 @@ if command -v go >/dev/null 2>&1; then
 fi
 
 # =========================================
+# Runtimes (mise: Node + corepack's pnpm, per-project Go; rustup's cargo via .zshenv)
+# =========================================
+
+command -v mise >/dev/null 2>&1 && eval "$(mise activate zsh)"
+
+# =========================================
 # History
 # =========================================
 
@@ -28,6 +34,8 @@ setopt HIST_REDUCE_BLANKS
 # =========================================
 # Completion
 # =========================================
+
+[ -d "$HOME/.docker/completions" ] && fpath=("$HOME/.docker/completions" $fpath)
 
 autoload -Uz compinit
 compinit
@@ -57,14 +65,6 @@ alias gp="git push"
 alias gl="git pull"
 alias v="nvim"
 alias cat="bat"
-
-# =========================================
-# zoxide
-# =========================================
-
-if command -v zoxide >/dev/null 2>&1; then
-  eval "$(zoxide init zsh)"
-fi
 
 # =========================================
 # fzf (Ctrl+R = fuzzy history, Ctrl+T = files, Alt+C = cd)
@@ -111,6 +111,14 @@ LOCAL_ZSH="$HOME/dotfiles/zsh/.zshrc.local"
 if [[ -n "${DOTFILES_ENV:-}" ]]; then
   ENV_FILE="$HOME/dotfiles/env/${DOTFILES_ENV}.env"
   [ -f "$ENV_FILE" ] && source "$ENV_FILE"
+fi
+
+# =========================================
+# zoxide (keep last before tmux auto-start)
+# =========================================
+
+if command -v zoxide >/dev/null 2>&1; then
+  eval "$(zoxide init zsh)"
 fi
 
 # =========================================
