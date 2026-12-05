@@ -13,6 +13,25 @@ end
 
 vim.opt.rtp:prepend(lazypath)
 
+-- The per-file plugins below load on BufRead/BufNewFile, which a buffer that wasn't read from
+-- disk never gets (`nvim -`, a dashboard/`:enew` buffer saved under a name, `:set ft=` on a new
+-- buffer). Its FileType fires "User FileBuffer" so they load for it too; FileType then runs again
+-- so they attach to it, as when lazy.nvim loads a plugin on FileType.
+vim.api.nvim_create_autocmd("FileType", {
+  group = vim.api.nvim_create_augroup("UserFileBuffer", { clear = true }),
+  callback = function(ev)
+    if ev.match == "" or vim.bo[ev.buf].buftype ~= "" then
+      return
+    end
+    local lazy = require("lazy")
+    local loaded = lazy.stats().loaded
+    vim.api.nvim_exec_autocmds("User", { pattern = "FileBuffer", modeline = false })
+    if lazy.stats().loaded > loaded then
+      vim.api.nvim_exec_autocmds("FileType", { buffer = ev.buf, modeline = false })
+    end
+  end,
+})
+
 local plugins = {
   { "nvim-lua/plenary.nvim", lazy = true }, -- Useful lua functions used by lots of plugins (loaded on require)
   {
@@ -47,7 +66,7 @@ local plugins = {
   { "ahmedkhalf/project.nvim" },
   {
     "lukas-reineke/indent-blankline.nvim",
-    event = { "BufReadPost", "BufNewFile" }, -- only buffers with a file have guides
+    event = { "BufReadPost", "BufNewFile", "User FileBuffer" }, -- only buffers with a file have guides
     config = function()
       require "user.indentline"
     end,
@@ -95,7 +114,7 @@ local plugins = {
   { "williamboman/mason.nvim" },
   { "williamboman/mason-lspconfig.nvim" },
   { "nvimtools/none-ls.nvim" },
-  { "RRethy/vim-illuminate", event = { "BufReadPost", "BufNewFile" } },
+  { "RRethy/vim-illuminate", event = { "BufReadPost", "BufNewFile", "User FileBuffer" } },
   { "simrat39/rust-tools.nvim", lazy = true }, -- not required anywhere yet
 
   -- Lua
@@ -124,7 +143,8 @@ local plugins = {
   -- Git
   {
     "lewis6991/gitsigns.nvim",
-    event = { "BufReadPre", "BufNewFile" }, -- signs are per file; a folder doesn't need them
+    event = { "BufReadPre", "BufNewFile", "User FileBuffer" }, -- signs are per file; a folder doesn't need them
+    cmd = "Gitsigns",
     config = function()
       require "user.gitsigns"
     end,
@@ -135,7 +155,7 @@ local plugins = {
   {
     "nvim-treesitter/nvim-treesitter",
     build = ":TSUpdate",
-    event = { "BufReadPost", "BufNewFile" },
+    event = { "BufReadPost", "BufNewFile", "User FileBuffer" },
     cmd = { "TSInstall", "TSUpdate", "TSUninstall", "TSLog" },
     config = function()
       require("user.treesitter")
@@ -179,7 +199,7 @@ local plugins = {
   -- Folding: the fold options live in user.options; ufo itself loads with the first file.
   {
     "kevinhwang91/nvim-ufo",
-    event = { "BufReadPost", "BufNewFile" },
+    event = { "BufReadPost", "BufNewFile", "User FileBuffer" },
     dependencies = { "kevinhwang91/promise-async" },
     config = function()
       require "user.nvim-ufo"
