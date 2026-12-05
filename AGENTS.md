@@ -8,7 +8,8 @@ Personal macOS dotfiles. `bootstrap.sh` installs tools and symlinks configs from
 - Symlink sources are always `$HOME/dotfiles/...`. Never derive them from the script's location: running from a worktree would point the live machine at the worktree.
 - Never hardcode `/Users/<name>`. Use `$HOME`.
 - Guard anything that may be absent (`[ -d ]`, `[ -f ]`, `command -v`), since the same files run on machines without Docker, Go, etc.
-- `.zshrc` order matters: Homebrew → Go PATH → mise → … → zsh-syntax-highlighting (last plugin) → local overrides → zoxide init → `exec tmux` guard.
+- `.zshrc` order matters: Homebrew → `exec tmux` guard (so the shell a terminal opens doesn't load everything just to hand off to tmux) → Go PATH → mise → … → zsh-syntax-highlighting (last plugin) → local overrides → zoxide init (last).
+- Shell startup runs twice per new terminal tab (outer shell + tmux pane), so keep it cheap: no subprocesses per start where a cached or static value works. `_cached_init` caches a tool's init script; only use it for output that doesn't embed the current environment (`mise activate` does, so it isn't cached). Measure with `zsh -l -i -c exit` against master before and after.
 - Runtime ownership: mise owns Node (and per-project Go), rustup owns Rust, Homebrew owns Go, Java and Neovim. Don't add `rust` or `neovim` to mise config, and don't add a standalone pnpm.
 - Neovim plugins are pinned by `nvim/lazy-lock.json`. Commit it with plugin changes.
 
