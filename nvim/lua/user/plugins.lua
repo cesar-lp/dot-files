@@ -73,7 +73,12 @@ local plugins = {
           end
           require("lazy").load({ plugins = { "nvim-tree.lua" } })
           -- nvim-tree's own BufEnter hijack was created during this event; run it for this buffer.
-          require("nvim-tree").open_on_directory()
+          local tree = require("nvim-tree")
+          if tree.open_on_directory then
+            tree.open_on_directory()
+          else -- newer nvim-tree moved it and takes the folder's absolute path
+            require("nvim-tree.actions.tree.open").open_on_directory(vim.api.nvim_buf_get_name(ev.buf))
+          end
         end,
       })
     end,
@@ -227,6 +232,8 @@ local plugins = {
   -- Syntax / parsing: loads with the first file, before its FileType.
   {
     "nvim-treesitter/nvim-treesitter",
+    -- `main` is a rewrite that needs Neovim 0.12+ and has another API; user.treesitter uses master's.
+    branch = "master",
     build = ":TSUpdate",
     event = { "BufReadPost", "BufNewFile", "User FileBuffer" },
     cmd = { "TSInstall", "TSUpdate", "TSUninstall", "TSLog" },

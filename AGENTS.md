@@ -11,7 +11,8 @@ Personal macOS dotfiles. `bootstrap.sh` installs tools and symlinks configs from
 - `.zshrc` order matters: Homebrew → `exec tmux` guard (so the shell a terminal opens doesn't load everything just to hand off to tmux) → Go PATH → mise → … → zsh-syntax-highlighting (last plugin) → local overrides → zoxide init (last).
 - Shell startup runs twice per new terminal tab (outer shell + tmux pane), so keep it cheap: no subprocesses per start where a cached or static value works. `_cached_init` caches a tool's init script; only use it for output that doesn't embed the current environment (`mise activate` does, so it isn't cached). Measure with `zsh -l -i -c exit` against master before and after.
 - Runtime ownership: mise owns Node (and per-project Go), rustup owns Rust, Homebrew owns Go, Java and Neovim. Don't add `rust` or `neovim` to mise config, and don't add a standalone pnpm.
-- Neovim plugins are pinned by `nvim/lazy-lock.json`. Commit it with plugin changes.
+- Neovim plugins are pinned by `nvim/lazy-lock.json`. Commit it with plugin changes. `bootstrap.sh` runs `:Lazy! restore` (installs the pinned commits); updating is a deliberate `:Lazy update` plus a lockfile commit.
+- nvim-treesitter stays on its `master` branch: `main` is a rewrite that needs Neovim 0.12+.
 
 ## Testing changes
 

@@ -90,8 +90,10 @@ build_neovim_plugins() {
     return
   fi
 
-  if ! nvim --headless "+Lazy! sync" +qa >/dev/null 2>&1; then
-    echo "Neovim: plugin sync (Lazy) failed"
+  # restore, not sync: install plugins at the commits in nvim/lazy-lock.json instead of updating
+  # them (and the lockfile) to their latest versions.
+  if ! nvim --headless "+Lazy! restore" +qa >/dev/null 2>&1; then
+    echo "Neovim: plugin restore (Lazy) failed"
   fi
 }
 
