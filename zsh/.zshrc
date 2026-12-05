@@ -2,17 +2,43 @@
 # Homebrew
 # =========================================
 
-if [[ "$(uname -m)" == "arm64" ]]; then
-  eval "$(/opt/homebrew/bin/brew shellenv)"
-else
-  eval "$(/usr/local/bin/brew shellenv)"
+# Source a tool's init script, cached until the tool's binary changes. The script is generated
+# in a clean environment (`brew shellenv` prints nothing once Homebrew is already on PATH), so
+# this only suits tools whose init doesn't embed the current environment (not `mise activate`).
+_cached_init() {
+  local name=$1 bin=$2; shift 2
+  local cache="${XDG_CACHE_HOME:-$HOME/.cache}/zsh/$name.zsh" out
+  if [[ ! -s "$cache" || "$bin" -nt "$cache" ]]; then
+    out="$(env -i HOME="$HOME" PATH=/usr/bin:/bin "$bin" "$@")" && [[ -n "$out" ]] || return
+    mkdir -p "${cache:h}" && print -r -- "$out" >| "$cache"
+  fi
+  source "$cache"
+}
+
+# Login shells already got this from .zprofile (same cache file). Like `brew shellenv` itself,
+# do nothing when PATH already starts with Homebrew's bin and sbin.
+for _brew in /opt/homebrew/bin/brew /usr/local/bin/brew; do
+  [[ -x "$_brew" ]] || continue
+  [[ "$PATH:" == "${_brew:h:h}/bin:${_brew:h:h}/sbin:"* ]] || _cached_init brew-shellenv "$_brew" shellenv zsh
+  break
+done
+unset _brew
+
+# =========================================
+# tmux auto-start
+# =========================================
+# A new terminal becomes a tmux client right away; the shell inside the tmux pane loads the rest.
+
+if [[ -z "${TMUX:-}" ]] && [[ -t 1 ]] && (( $+commands[tmux] )); then
+  exec tmux
 fi
 
 export PATH="$HOME/bin:$PATH"
 
-# Go toolchain binaries (gopls, etc.); must run after Homebrew so `go` is on PATH when installed via brew.
-if command -v go >/dev/null 2>&1; then
-  export PATH="$(go env GOPATH)/bin:$PATH"
+# Go toolchain binaries (gopls, etc.). GOPATH defaults to ~/go; set GOPATH in the environment
+# (not with `go env -w`) to move it. Avoids running `go env` on every shell start.
+if (( $+commands[go] )); then
+  export PATH="${GOPATH:-$HOME/go}/bin:$PATH"
 fi
 
 # =========================================
@@ -114,17 +140,9 @@ if [[ -n "${DOTFILES_ENV:-}" ]]; then
 fi
 
 # =========================================
-# zoxide (keep last before tmux auto-start)
+# zoxide (keep last)
 # =========================================
 
-if command -v zoxide >/dev/null 2>&1; then
-  eval "$(zoxide init zsh)"
-fi
-
-# =========================================
-# tmux auto-start
-# =========================================
-
-if [[ -z "${TMUX:-}" ]] && [[ -t 1 ]]; then
-  exec tmux
+if (( $+commands[zoxide] )); then
+  _cached_init zoxide-init "$commands[zoxide]" init zsh
 fi
